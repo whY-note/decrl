@@ -51,29 +51,29 @@ cp third_party/minimind/out/full_sft_768.pth checkpoints/full_sft_768.pth
 
 ### Train
 
+Run from the `decrl/` directory. Training with `full_sft_768.pth` saves
+`checkpoints/decision_sft_768.pth` by default. Use `--data-dir` to select another
+dataset or `--output-dir` to save the checkpoint in another directory.
+
 ```bash
-CUDA_VISIBLE_DEVICES=0 python -m decrl.trainer.train_decision_sft \
-  --data-dir data/NanoJev-Data/unified/hard \
-  --device cuda:0 \
-  --batch-size 32 \
-  --epochs 8 \
-  --output outputs/decision_sft_768.pth
+CUDA_VISIBLE_DEVICES=0 python -m decrl.trainer.train_decision_sft --device cuda:0
 ```
 
 ### Evaluation
 
+Run after training saves its checkpoint. Evaluation loads
+`checkpoints/decision_sft_768.pth` by default. Use `--checkpoint` if you changed
+the backbone filename or output directory during training.
+
 ```bash
-CUDA_VISIBLE_DEVICES=0 python -m decrl.trainer.eval_decision_sft \
-  --checkpoint outputs/decision_sft_768.pth \
-  --device cuda:0 \
-  --split test ood
+CUDA_VISIBLE_DEVICES=0 python -m decrl.evaluator.eval_decision_sft --device cuda:0
 ```
 
 ---
 
 ## TODO
 ### SFT
-- [ ] 把 `src/decrl/trainer/train_decision_sft.py` 和 `src/decrl/trainer/eval_decision_sft.py` 改成与任务无关
+- [x] 把 `train_decision_sft.py` 和 `eval_decision_sft.py` 改成与任务无关
 - [ ] 提高正确率
 - [ ] 创建交互环境
 

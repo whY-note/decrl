@@ -41,7 +41,8 @@ class DecisionModel(nn.Module):
                 input_ids, 
                 attention_mask = None
                 ):
-        self.backbone.eval()
+        self.backbone.eval() # TODO： 还需要吗？？
+        
         hidden, past_key_values, aux_loss = self.backbone(input_ids=input_ids, attention_mask=attention_mask)
         
         if attention_mask is None:

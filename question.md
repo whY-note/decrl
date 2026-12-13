@@ -37,12 +37,13 @@
    | Noul | 「这局能到出口吗？」只有题目文本 | 回合成败 0 或 1 |
    | Score | 「向右走的风险等级是什么？」加风险等级候选，例如 0、1、2 | 正确等级在该题选项列表里的索引 |
 
-   Score 的题目写明要评估的动作，候选是风险等级。如果还想评估向左走，可以再加一道 `risk/left`。下面的例子从 `minimind/` 目录运行。
+   Score 的题目写明要评估的动作，候选是风险等级。如果还想评估向左走，可以再加一道 `risk/left`。下面的例子从 `decrl/` 目录运行。
 
    ```python
-   from transformers import AutoTokenizer
-   from model.decision_schema import DecisionRequest, Option, Question
-   from trainer.train_decision import init_decision_model, prepare_decision_batch
+   from decrl.model.decision_batch import prepare_decision_batch
+   from decrl.model.decision_schema import DecisionRequest, Option, Question
+   from decrl.trainer.train_decision_sft import init_decision_model
+   from decrl.utils import load_tokenizer
 
    request = DecisionRequest(
        state="当前位置 (2, 3)，左侧是墙，右侧可通行，出口在右边。",
@@ -60,19 +61,19 @@
        },
    )
 
-   tokenizer = AutoTokenizer.from_pretrained("model", local_files_only=True)
-   model = init_decision_model()
+   tokenizer = load_tokenizer()
+   model = init_decision_model("checkpoints/full_sft_768.pth")
    inputs, metadata = prepare_decision_batch([request], tokenizer)
    outputs = model(**inputs)
 
    assert inputs["question_to_state"].tolist() == [0, 0, 0]
-   assert inputs["option_counts"] == [2, 0, 3]
-   assert outputs["choice"]["logits"].shape == (1, 2)
+   assert inputs["option_valid_mask"].sum(dim=-1).tolist() == [2, 0, 3]
+   assert outputs["choice"]["mask"].sum().item() == 2
    assert outputs["noul"]["logits"].shape == (1,)
    assert outputs["score"]["logits"].shape == (1, 3)
    ```
 
-   这里状态只编码一次，三个问题共享它的表示。外部把 5 个真实选项分词成 `option_ids: [5, L_o]`，Noul 不占任何一行。训练标签单独保存，用输出中的 `question_indices` 找到对应的 `metadata`，再按问题名和选项 ID 对齐。上述示例对应当前的 `model_decision.py`。如果继续用自己的 `model_decision_yhw.py`，可以保留 `[B, K, L_o]` 的布局，但需要在外部按题型组批，或在自己的 `forward()` 里增加题型分流，并让 Noul 可以省略候选。
+   这里状态只编码一次，三个问题共享它的表示。组批时用 `option_valid_mask` 标出 5 个真实选项，Noul 的有效候选数为 0。训练标签单独保存，用输出中的 `question_indices` 找到对应的 `metadata`，再按问题名和选项 ID 对齐。上述示例对应当前的 `model_decision.py`。如果继续用自己的 `model_decision_yhw.py`，可以保留 `[B, K, L_o]` 的布局，但需要在外部按题型组批，或在自己的 `forward()` 里增加题型分流，并让 Noul 可以省略候选。
 
 4. 送进模型的数据到底是什么样的？它的问题类型标签是怎么打上去？
 
