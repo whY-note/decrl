@@ -1,14 +1,31 @@
+from __future__ import annotations
+
 import json
 import math
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import torch
-
-from decrl.model.decision_batch import prepare_decision_batch
 from decrl.model.decision_schema import DecisionRequest, Option, Question
+
+if TYPE_CHECKING:
+    import torch
+
+
+DIRECTION_OFFSETS = {
+    "north": (-1, 0),
+    "south": (1, 0),
+    "west": (0, -1),
+    "east": (0, 1),
+}
+MOVE_INSTRUCTIONS = (
+    "Choose the next action that maximizes the probability of completing the stated task "
+    "successfully before its deadline. Use the visible state, action descriptions, "
+    "remaining time, and recorded history."
+)
 
 
 @dataclass
@@ -29,12 +46,7 @@ class MazeTask:
     default_eval_splits: tuple[str, ...] = ("test", "ood")
     checkpoint_metric: str = "choice"
     direction_offsets: dict[str, tuple[int, int]] = field(
-        default_factory=lambda: {
-            "north": (-1, 0),
-            "south": (1, 0),
-            "west": (0, -1),
-            "east": (0, 1),
-        }
+        default_factory=DIRECTION_OFFSETS.copy
     )
     risk_options: tuple[Option, ...] = field(
         default_factory=lambda: (
@@ -61,6 +73,22 @@ class MazeTask:
     @property
     def collision_index(self) -> int:
         return next(i for i, option in enumerate(self.risk_options) if option.id == "collision")
+
+    def build_request(
+        self, state: str, candidates: Iterable[Option], *, move_instructions: str = MOVE_INSTRUCTIONS,
+    ) -> DecisionRequest:
+        actions = list(candidates)
+        questions = {
+            "move": Question("choice", move_instructions, actions),
+            "success": Question("noul", "Will the agent reach the goal before running out of attempts?"),
+        }
+        for action in actions:
+            questions[f"risk/{action.id}"] = Question(
+                "score",
+                f"What is the risk level of trying to move {action.id}?",
+                [replace(option) for option in self.risk_options],
+            )
+        return DecisionRequest(state, questions)
 
     def maze_risk_levels(self, state: str, action_ids) -> dict[str, int]:
         """Return risk class indices using the local map and Manhattan distance to the goal."""
@@ -122,24 +150,17 @@ class MazeTask:
                     if mass <= 0:
                         raise ValueError("Teacher probability mass must be positive.")
 
-                    questions = {
-                        "move": Question(
-                            "choice", action_question["instructions"],
-                            [Option(action_id, description) for action_id, description in criteria.items()],
-                        ),
-                        "success": Question("noul", "Will the agent reach the goal before running out of attempts?"),
+                    request = self.build_request(
+                        state,
+                        (Option(action_id, description) for action_id, description in criteria.items()),
+                        move_instructions=action_question["instructions"],
+                    )
+                    risk_levels = {
+                        f"risk/{action_id}": level
+                        for action_id, level in self.maze_risk_levels(state, criteria).items()
                     }
-                    risk_levels = {}
-                    for action_id, level in self.maze_risk_levels(state, criteria).items():
-                        name = f"risk/{action_id}"
-                        questions[name] = Question(
-                            "score",
-                            f"What is the risk level of trying to move {action_id}?",
-                            [replace(option) for option in self.risk_options],
-                        )
-                        risk_levels[name] = level
                     examples.append(MazeExample(
-                        DecisionRequest(state, questions),
+                        request,
                         {action_id: teacher_probs[action_id] / mass for action_id in criteria},
                         success,
                         risk_levels,
@@ -152,6 +173,10 @@ class MazeTask:
 
     @staticmethod
     def collate_batch(examples: list[MazeExample], tokenizer, *, max_length: int):
+        import torch
+
+        from decrl.model.decision_batch import prepare_decision_batch
+
         inputs, metadata = prepare_decision_batch(
             [example.request for example in examples], tokenizer, max_length=max_length,
         )

@@ -13,5 +13,8 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"decrl.demo" = ["maze_web/*.html", "maze_web/*.css", "maze_web/*.js"]
+
 [tool.uv.sources]
 minimind = { path = "third_party/minimind", editable = true }
