@@ -3,45 +3,68 @@
 ## Quick Start
 
 ### Clone Repository
+
 ```bash
-git clone ...
+git clone https://github.com/whY-note/decision_rl.git
+
+cd decision_rl
+mkdir -p third_party
+git clone https://github.com/whY-note/minimind.git third_party/minimind
+git -C third_party/minimind checkout --detach 99a6a7c5ad55c75a4473aa2b4a8d960e5b3366c1
 ```
+
+This MiniMind revision includes the packaging configuration for the editable
+dependency. Run the remaining commands from the `decision_rl/` directory.
 
 ### Environment
 
-Sync the environment with uv.
+Install Python 3.11, sync the locked dependencies, and activate the environment.
 
 ```bash
-cd decision_rl
-uv sync --locked
+uv python install 3.11
+uv sync --locked --python 3.11
+source .venv/bin/activate
 ```
 
-MiniMind is an editable dependency at `third_party/minimind/`. Training loads
-`checkpoints/full_sft_768.pth` by default. Use `--backbone` to select another
-checkpoint.
+### Download Dataset
 
-To activate the environment,
+Training and evaluation use `data/NanoJev-Data/unified/hard/` by default.
+[Hugging Face CLI download guide](https://huggingface.co/docs/huggingface_hub/guides/cli#hf-download)
+
 ```bash
+HF_HUB_CACHE="$PWD/data/.hf-cache" hf download C-Tianyu/NanoJev-Data \
+  --repo-type dataset \
+  --revision unified-games-v1 \
+  --include 'unified/hard/*' \
+  --local-dir data/NanoJev-Data
+```
 
-source .venv/bin/activate
+Place your MiniMind full-SFT checkpoint at `checkpoints/full_sft_768.pth`, or
+pass its path to training with `--backbone`. If you still need to copy the
+checkpoint after training MiniMind with its default output directory, it is
+under `third_party/minimind/out/`.
+
+```bash
+mkdir -p checkpoints
+cp third_party/minimind/out/full_sft_768.pth checkpoints/full_sft_768.pth
 ```
 
 ### Train
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m src.trainer.train_decision_sft \
-  --data-dir ../data/NanoJev-Data/unified/hard \
+  --data-dir data/NanoJev-Data/unified/hard \
   --device cuda:0 \
   --batch-size 32 \
   --epochs 8 \
-  --output out/decision_sft_768.pth
+  --output outputs/decision_sft_768.pth
 ```
 
 ### Evaluation
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python -m src.trainer.eval_decision_sft \
-  --checkpoint out/decision_sft_768.pth \
+  --checkpoint outputs/decision_sft_768.pth \
   --device cuda:0 \
   --split test ood
 ```

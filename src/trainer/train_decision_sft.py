@@ -18,9 +18,9 @@ from ..model.model_decision import DecisionModel
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 TOKENIZER_DIR = Path(model_minimind.__file__).resolve().parent
-DEFAULT_DATA_DIR = PROJECT_DIR.parent / "data" / "NanoJev-Data" / "unified" / "hard"
+DEFAULT_DATA_DIR = PROJECT_DIR / "data" / "NanoJev-Data" / "unified" / "hard"
 DEFAULT_BACKBONE = PROJECT_DIR / "checkpoints" / "full_sft_768.pth"
-DEFAULT_OUTPUT = PROJECT_DIR / "out" / "decision_sft_768.pth"
+DEFAULT_OUTPUT = PROJECT_DIR / "outputs" / "decision_sft_768.pth"
 LOSS_WEIGHTS = {"choice": 1.0, "noul": 0.25, "score": 0.25}
 DIRECTION_OFFSETS = {"north": (-1, 0), "south": (1, 0), "west": (0, -1), "east": (0, 1)}
 RISK_OPTIONS = (

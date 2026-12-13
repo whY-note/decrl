@@ -1,4 +1,6 @@
 third_party/
+data/
+outputs/
 
 # python
 .venv/
@@ -8,7 +10,6 @@ __pycache__/
 
 # checkpoints
 checkpoints/
-/out/
 
 # Mac
 .DS_Store
