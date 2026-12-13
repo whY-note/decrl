@@ -33,6 +33,7 @@ def init_decision_model(checkpoint_path: str | Path) -> DecisionModel:
 def train_epoch(model, loader, device, optimizer=None):
     training = optimizer is not None
     model.train(training)
+    model.backbone.eval()
     sums = dict.fromkeys(LOSS_WEIGHTS, 0.0)
     counts = dict.fromkeys(LOSS_WEIGHTS, 0)
     with torch.set_grad_enabled(training):
