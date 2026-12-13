@@ -1,0 +1,17 @@
+third_party/
+
+# python
+.venv/
+__pycache__/
+*.egg-info/
+.python-version
+
+# checkpoints
+checkpoints/
+/out/
+
+# Mac
+.DS_Store
+
+# others
+JEV_IMPLEMENTATION_GUIDE.md

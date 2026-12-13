@@ -1,0 +1,10 @@
+[project]
+name = "decision-rl"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "minimind",
+]
+
+[tool.uv.sources]
+minimind = { path = "third_party/minimind", editable = true }
