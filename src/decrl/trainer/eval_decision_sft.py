@@ -7,8 +7,8 @@ import torch
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer
 
-from ..model.model_decision import DecisionModel
-from .train_decision_sft import (
+from decrl.model.model_decision import DecisionModel
+from decrl.trainer.train_decision_sft import (
     DEFAULT_DATA_DIR,
     DEFAULT_OUTPUT,
     RISK_OPTIONS,

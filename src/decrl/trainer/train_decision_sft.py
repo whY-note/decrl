@@ -12,11 +12,11 @@ from minimind.model import model_minimind
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer
 
-from ..model.decision_schema import DecisionRequest, Option, Question
-from ..model.model_decision import DecisionModel
+from decrl.model.decision_schema import DecisionRequest, Option, Question
+from decrl.model.model_decision import DecisionModel
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[2]
+PROJECT_DIR = Path(__file__).resolve().parents[3]
 TOKENIZER_DIR = Path(model_minimind.__file__).resolve().parent
 DEFAULT_DATA_DIR = PROJECT_DIR / "data" / "NanoJev-Data" / "unified" / "hard"
 DEFAULT_BACKBONE = PROJECT_DIR / "checkpoints" / "full_sft_768.pth"

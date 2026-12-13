@@ -1,20 +1,20 @@
-# RL
+# DecRL
 
 ## Quick Start
 
 ### Clone Repository
 
 ```bash
-git clone https://github.com/whY-note/decision_rl.git
+git clone https://github.com/whY-note/decrl.git
 
-cd decision_rl
+cd decrl
 mkdir -p third_party
 git clone https://github.com/whY-note/minimind.git third_party/minimind
 git -C third_party/minimind checkout --detach 99a6a7c5ad55c75a4473aa2b4a8d960e5b3366c1
 ```
 
 This MiniMind revision includes the packaging configuration for the editable
-dependency. Run the remaining commands from the `decision_rl/` directory.
+dependency. Run the remaining commands from the `decrl/` directory.
 
 ### Environment
 
@@ -52,7 +52,7 @@ cp third_party/minimind/out/full_sft_768.pth checkpoints/full_sft_768.pth
 ### Train
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 python -m src.trainer.train_decision_sft \
+CUDA_VISIBLE_DEVICES=0 python -m decrl.trainer.train_decision_sft \
   --data-dir data/NanoJev-Data/unified/hard \
   --device cuda:0 \
   --batch-size 32 \
@@ -63,7 +63,7 @@ CUDA_VISIBLE_DEVICES=0 python -m src.trainer.train_decision_sft \
 ### Evaluation
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 python -m src.trainer.eval_decision_sft \
+CUDA_VISIBLE_DEVICES=0 python -m decrl.trainer.eval_decision_sft \
   --checkpoint outputs/decision_sft_768.pth \
   --device cuda:0 \
   --split test ood
@@ -73,7 +73,8 @@ CUDA_VISIBLE_DEVICES=0 python -m src.trainer.eval_decision_sft \
 
 ## TODO
 ### SFT
-- [ ] 把 `src/trainer/train_decision_sft.py` 和 `src/trainer/eval_decision_sft.py` 改成与任务无关
+- [ ] 把 `src/decrl/trainer/train_decision_sft.py` 和 `src/decrl/trainer/eval_decision_sft.py` 改成与任务无关
 - [ ] 提高正确率
+- [ ] 创建交互环境
 
 ### PPO

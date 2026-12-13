@@ -1,10 +1,17 @@
 [project]
-name = "decision-rl"
+name = "decrl"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
     "minimind",
 ]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.uv.sources]
 minimind = { path = "third_party/minimind", editable = true }
