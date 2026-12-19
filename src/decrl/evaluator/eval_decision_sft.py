@@ -1,5 +1,6 @@
 import argparse
 from collections import Counter
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -78,14 +79,20 @@ def main(task=None):
     parser.add_argument("--split", nargs="+", choices=task.eval_splits, default=task.default_eval_splits)
     parser.add_argument("--device", help="PyTorch device, e.g. cuda:0 or cpu. Default: auto.")
     parser.add_argument("--batch-size", type=positive_int, default=32)
-    parser.add_argument("--max-length", type=positive_int, default=512)
+    parser.add_argument("--max-length", type=positive_int)
+    if hasattr(task, "observation_format"):
+        parser.add_argument("--observation-format", choices=("raw", "compact"))
     args = parser.parse_args()
+    model, saved = DecisionModel.from_checkpoint(args.checkpoint)
+    args.max_length = args.max_length or saved.get("max_length", 512)
+    if hasattr(args, "observation_format"):
+        fmt = args.observation_format or saved.get("observation_format") or task.observation_format
+        task = replace(task, observation_format=fmt)
+        print(f"Observation format: {fmt}", flush=True)
 
     device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
     tokenizer = load_tokenizer()
     collate = partial(task.collate_batch, tokenizer=tokenizer, max_length=args.max_length)
-    model = DecisionModel()
-    model.load_state_dict(torch.load(args.checkpoint, map_location="cpu", weights_only=True), strict=True)
     model.to(device)
 
     print(f"Checkpoint: {args.checkpoint}; device={device}", flush=True)

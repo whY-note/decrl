@@ -69,12 +69,49 @@ the backbone filename or output directory during training.
 CUDA_VISIBLE_DEVICES=0 python -m decrl.evaluator.eval_decision_sft --device cuda:0
 ```
 
+### Maze Browser Demo
+
+From the repository root, with the environment active, start the demo and open
+<http://127.0.0.1:8000/>. For VS Code Remote, forward port 8000 in the Ports panel.
+
+```bash
+python -m decrl.demo.maze
+```
+
+The page shows the full 8×8 maze beside the model's 5×5 view. At least three
+cells on each edge are walkable, and all walkable cells are connected. Edit the
+seed and difficulty, then select **开局** to start a new maze with those settings.
+Easy maps allow 20 attempts, normal maps 32, and hard maps 48. Their shortest
+routes are 6–9, 12–17, and 20–26 moves, respectively. The default is normal.
+Use `--difficulty hard` to start in hard mode.
+Use the arrow keys or on-screen direction buttons to
+play, or let the model step and run automatically. The decision panel shows the
+current Choice, Noul, and Score probabilities. The history records the action
+source, movement or collision, and reward for each physical attempt. At a
+dead end, the environment supplies the next backtracking direction.
+
+The default checkpoint is `checkpoints/decision_sft_768.pth` and the default
+device is CPU. Use `--checkpoint PATH` for other compatible weights or
+`--device cuda:0` for GPU inference. The page supports manual play when the
+default checkpoint is missing. To run manual mode with only Python 3.11+,
+use the source directory directly.
+
+```bash
+PYTHONPATH=src python -m decrl.demo.maze --manual-only
+```
+
+For rollouts, use `decrl.envs.maze_env.MazeEnv` directly.
+`reset(seed, difficulty="hard")` returns the initial observation.
+`step(action_id)` returns the next observation,
+reward, termination flag and event information. When the observation has a
+`forced_action`, pass that direction to `step` to advance one physical attempt.
+
 ---
 
 ## TODO
 ### SFT
 - [x] 把 `train_decision_sft.py` 和 `eval_decision_sft.py` 改成与任务无关
 - [ ] 提高正确率
-- [ ] 创建交互环境
+- [x] 创建 Maze 交互环境
 
 ### PPO

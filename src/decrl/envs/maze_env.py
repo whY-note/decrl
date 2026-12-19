@@ -2,10 +2,10 @@ import json
 import random
 from collections import deque
 from dataclasses import asdict, dataclass
-from itertools import groupby
 from typing import Literal
 
 from decrl.envs.maze import DIRECTION_OFFSETS
+from decrl.envs.maze_observation import encode_edge_row
 from decrl.model.decision_schema import Option
 
 
@@ -265,11 +265,7 @@ class MazeEnv:
             f"{self._tried.get((row, col), 0):x}{self._open.get((row, col), 0):x}"
             for col in range(len(self.grid[row]))
         )
-        runs = []
-        for code, group in groupby(codes):
-            count = sum(1 for _ in group)
-            runs.append(f"{code}x{count}" if count > 1 else code)
-        return f"{row}:" + ",".join(runs)
+        return encode_edge_row(row, codes)
 
     def observe(self) -> MazeObservation:
         row, col = self.position

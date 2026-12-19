@@ -31,32 +31,33 @@ STATIC_ROUTES = {
 
 
 class MazePolicy:
-    def __init__(self, checkpoint: Path, device: str):
+    def __init__(self, checkpoint: Path, device: str, *, task: MazeTask | None = None, max_length: int | None = None):
         import torch
 
         from decrl.model.model_decision import DecisionModel
         from decrl.utils import load_tokenizer
 
         self.torch = torch
+        model, saved = DecisionModel.from_checkpoint(checkpoint)
+        self.task = task or MazeTask(observation_format=saved.get("observation_format") or "raw")
+        self.max_length = saved.get("max_length", 512) if max_length is None else max_length
         self.device = torch.device(device)
         if self.device.type == "cpu":
             torch.set_num_threads(min(4, torch.get_num_threads()))
         self.name = checkpoint.name
         self.tokenizer = load_tokenizer()
-        model = DecisionModel()
-        model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True), strict=True)
         self.model = model.to(self.device).eval()
 
     def predict(self, request: DecisionRequest) -> dict:
-        from decrl.model.decision_batch import prepare_decision_batch
-
         with self.torch.inference_mode():
-            inputs, metadata = prepare_decision_batch([request], self.tokenizer, max_length=512)
+            inputs, metadata = self.task.prepare_batch([request], self.tokenizer, max_length=self.max_length)
             outputs = self.model(**{
                 key: value.to(self.device) if self.torch.is_tensor(value) else value
                 for key, value in inputs.items()
             })
             decision = {"choice": {}, "noul": None, "score": {}}
+            if self.task.observation_format == "compact":
+                decision["state_text"] = self.tokenizer.decode(inputs["state_ids"][0], skip_special_tokens=True)
             for kind, head in outputs.items():
                 for row, question_index in enumerate(head["question_indices"]):
                     info = metadata[question_index]
@@ -96,7 +97,7 @@ class MazeDemo:
         difficulty: Difficulty = DEFAULT_DIFFICULTY,
     ):
         self.env = MazeEnv()
-        self.task = MazeTask()
+        self.task = policy.task if policy else MazeTask()
         self.policy = policy
         self.model_note = model_note
         self.lock = Lock()
@@ -118,6 +119,7 @@ class MazeDemo:
         except (RuntimeError, ValueError) as exc:
             self.prediction_error = f"当前步推理失败，可以继续手动操作。{exc}"
         else:
+            self.state_text = self.decision.pop("state_text", self.state_text)
             self.suggestion = max(self.decision["choice"], key=self.decision["choice"].__getitem__)
 
     def reset(self, seed: object, difficulty: Difficulty = DEFAULT_DIFFICULTY) -> None:
@@ -247,11 +249,15 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--difficulty", choices=DIFFICULTY_STEPS, default=DEFAULT_DIFFICULTY)
+    parser.add_argument("--observation-format", choices=("raw", "compact"))
+    parser.add_argument("--max-length", type=int)
     parser.add_argument("--device", default="cpu", help="PyTorch device for optional model inference.")
     model_group = parser.add_mutually_exclusive_group()
     model_group.add_argument("--checkpoint", type=Path, help=f"Decision model weights. Default: {DEFAULT_CHECKPOINT}")
     model_group.add_argument("--manual-only", action="store_true", help="Run without loading PyTorch or a checkpoint.")
     args = parser.parse_args()
+    if args.max_length is not None and args.max_length < 1:
+        parser.error("--max-length must be positive")
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     try:
@@ -269,7 +275,8 @@ def main() -> None:
         model_note = f"找不到默认权重 {checkpoint}，可以手动探索。"
     else:
         try:
-            policy = MazePolicy(checkpoint, args.device)
+            task = MazeTask(observation_format=args.observation_format) if args.observation_format else None
+            policy = MazePolicy(checkpoint, args.device, task=task, max_length=args.max_length)
         except (ImportError, OSError, RuntimeError, ValueError) as exc:
             parser.error(f"could not load the decision model: {exc}")
 

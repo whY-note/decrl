@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from decrl.envs.maze_observation import compact_state, parse_map
 from decrl.model.decision_schema import DecisionRequest, Option, Question
 
 if TYPE_CHECKING:
@@ -55,8 +55,14 @@ class MazeTask:
             Option("collision", "Hits a wall or goes outside the maze", 2.0),
         )
     )
+    choice_mix_alpha: float = 0.5
+    observation_format: str = "raw"
 
     def __post_init__(self):
+        if self.observation_format not in ("raw", "compact"):
+            raise ValueError("Maze observation format must be raw or compact.")
+        if not 0.0 <= self.choice_mix_alpha <= 1.0:
+            raise ValueError("Choice mix alpha must be between 0 and 1.")
         if not set(self.default_eval_splits).issubset(self.eval_splits):
             raise ValueError("Default Maze evaluation splits must be listed in eval_splits.")
         if self.checkpoint_metric not in {"choice", "noul", "score"}:
@@ -92,16 +98,7 @@ class MazeTask:
 
     def maze_risk_levels(self, state: str, action_ids) -> dict[str, int]:
         """Return risk class indices using the local map and Manhattan distance to the goal."""
-        goal = re.search(r"reach goal \[(\d+),\s*(\d+)\]", state)
-        agent = re.search(r"Agent coordinate: \((\d+),\s*(\d+)\)", state)
-        lines = state.splitlines()
-        map_start = lines.index("Local map:") + 1
-        grid = lines[map_start:map_start + 5]
-        if goal is None or agent is None or len(grid) != 5 or any(len(line) != 5 for line in grid) or grid[2][2] != "A":
-            raise ValueError("Expected goal, agent coordinates, and a 5x5 map centered on A.")
-
-        goal_row, goal_col = map(int, goal.groups())
-        row, col = map(int, agent.groups())
+        (row, col), (goal_row, goal_col), grid = parse_map(state)
         old_distance = abs(row - goal_row) + abs(col - goal_col)
         risk_indices = {option.id: index for index, option in enumerate(self.risk_options)}
         levels = {}
@@ -120,8 +117,27 @@ class MazeTask:
                 raise ValueError(f"Unexpected map tile {tile!r} for {action_id!r}.")
         return levels
 
+    def mix_choice_probs(
+        self, teacher_probs: dict[str, float], risk_levels: dict[str, int],
+    ) -> dict[str, float]:
+        """Mix normalized teacher targets with their distribution over open moves."""
+        alpha = self.choice_mix_alpha
+        collision = self.collision_index
+        open_actions = [
+            action for action in teacher_probs if risk_levels[f"risk/{action}"] != collision
+        ]
+        if alpha == 0 or not open_actions or len(open_actions) == len(teacher_probs):
+            return teacher_probs
+
+        open_mass = sum(teacher_probs[action] for action in open_actions)
+        mixed = {action: (1 - alpha) * prob for action, prob in teacher_probs.items()}
+        for action in open_actions:
+            clean_prob = teacher_probs[action] / open_mass if open_mass > 0 else 1 / len(open_actions)
+            mixed[action] += alpha * clean_prob
+        return mixed
+
     def load_split(self, data_dir: Path | None, split: str) -> list[MazeExample]:
-        """Read Maze rows and keep supervision separate from the model request."""
+        """Read Maze rows, mixing Choice targets only for the training split."""
         if data_dir is None:
             data_dir = self.default_data_dir
         path = data_dir / f"{split}.jsonl"
@@ -159,25 +175,31 @@ class MazeTask:
                         f"risk/{action_id}": level
                         for action_id, level in self.maze_risk_levels(state, criteria).items()
                     }
-                    examples.append(MazeExample(
-                        request,
-                        {action_id: teacher_probs[action_id] / mass for action_id in criteria},
-                        success,
-                        risk_levels,
-                    ))
+                    choice_probs = {action_id: teacher_probs[action_id] / mass for action_id in criteria}
+                    if split == "train":
+                        choice_probs = self.mix_choice_probs(choice_probs, risk_levels)
+                    examples.append(MazeExample(request, choice_probs, success, risk_levels))
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError(f"{path}:{line_number}: {exc}") from exc
         if not examples:
             raise ValueError(f"No unified_maze samples in {path}.")
         return examples
 
-    @staticmethod
-    def collate_batch(examples: list[MazeExample], tokenizer, *, max_length: int):
-        import torch
-
+    def prepare_batch(self, requests: list[DecisionRequest], tokenizer, *, max_length: int):
+        """Apply the same observation format to supervised and online requests."""
         from decrl.model.decision_batch import prepare_decision_batch
 
-        inputs, metadata = prepare_decision_batch(
+        if self.observation_format == "compact":
+            requests = [
+                replace(req, state=compact_state(req.state, tokenizer, max_length))
+                for req in requests
+            ]
+        return prepare_decision_batch(requests, tokenizer, max_length=max_length)
+
+    def collate_batch(self, examples: list[MazeExample], tokenizer, *, max_length: int):
+        import torch
+
+        inputs, metadata = self.prepare_batch(
             [example.request for example in examples], tokenizer, max_length=max_length,
         )
         num_questions, num_options = inputs["option_valid_mask"].shape
